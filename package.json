@@ -1,0 +1,22 @@
+{
+  "name": "call-response",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node test/roundtrip.ts",
+    "typecheck": "tsc -p .",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test:claude": "test/two-claudes.sh"
+  },
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261110.1",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}
