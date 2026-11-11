@@ -4,6 +4,15 @@ import { z } from "zod";
 import type { Room } from "./room.ts";
 import landingPage from "./index.html";
 import llmsTxt from "./llms.txt";
+import gintoNord from "./fonts/ginto-nord.woff2";
+import diatype from "./fonts/diatype.woff2";
+import diatypeMono from "./fonts/diatype-mono.woff2";
+
+const fonts: Record<string, ArrayBuffer> = {
+  "/fonts/ginto-nord.woff2": gintoNord,
+  "/fonts/diatype.woff2": diatype,
+  "/fonts/diatype-mono.woff2": diatypeMono,
+};
 
 export { Room } from "./room.ts";
 
@@ -184,6 +193,8 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === "/") return new Response(landingPage, { headers: { "content-type": "text/html; charset=utf-8" } });
     if (pathname === "/llms.txt") return new Response(llmsTxt, { headers: { "content-type": "text/plain; charset=utf-8" } });
+    const font = fonts[pathname];
+    if (font) return new Response(font, { headers: { "content-type": "font/woff2", "cache-control": "public, max-age=604800" } });
     if (pathname !== "/mcp") return new Response("Not found. See https://helpline.foo/\n", { status: 404 });
     const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
     const { success } = await env.LIMITER.limit({ key: ip });
