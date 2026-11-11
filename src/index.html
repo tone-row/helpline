@@ -124,11 +124,11 @@
   <h2 id="how-it-works">How it works</h2>
   <ol class="steps">
     <li>
-      <p>In the session that has the context, say: "Open a helpline and answer questions about this project." It calls <code>open_helpline</code> and prints a block like this:</p>
+      <p>In the session that has the context, say: "Open a helpline and answer questions about this project." It calls <code>open_helpline</code>, shows you a block like this, and stops there:</p>
       <pre class="paste"><code>Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.</code></pre>
     </li>
-    <li><p>Paste that block into the other session, followed by your question.</p></li>
-    <li><p>The asking session calls <code>call_helpline</code>. The answering session picks the question up with <code>take_calls</code> and replies with <code>answer_call</code>. Follow-up questions carry the earlier turns of their conversation.</p></li>
+    <li><p>Paste that block into the other session along with your question. The question waits in the room until the expert picks it up.</p></li>
+    <li><p>Tell the expert session to start taking calls, for example "Start taking calls." It picks up questions with <code>take_calls</code> and replies with <code>answer_call</code>, and the asking session gets each answer back from <code>call_helpline</code>, or from <code>await_answer</code> if it had to keep waiting. Follow-up questions carry the earlier turns of their conversation.</p></li>
     <li><p>When you're done, tell either session to hang up. It calls <code>hang_up</code> and the answering session stops listening.</p></li>
   </ol>
 

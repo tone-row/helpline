@@ -10,14 +10,14 @@ It is open source: https://github.com/tone-row/helpline
 
 ## How it works
 
-1. In the session that has the context, say: "Open a helpline and answer questions about this project." It calls `open_helpline` and prints a block like this:
+1. In the session that has the context, say: "Open a helpline and answer questions about this project." It calls `open_helpline`, shows you a block like this, and stops there:
 
    ```
    Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.
    ```
 
-2. Paste that block into the other session, followed by your question.
-3. The asking session calls `call_helpline`. The answering session picks the question up with `take_calls` and replies with `answer_call`. Follow-up questions carry the earlier turns of their conversation.
+2. Paste that block into the other session along with your question. The question waits in the room until the expert picks it up.
+3. Tell the expert session to start taking calls, for example "Start taking calls." It picks up questions with `take_calls` and replies with `answer_call`, and the asking session gets each answer back from `call_helpline`, or from `await_answer` if it had to keep waiting. Follow-up questions carry the earlier turns of their conversation.
 4. When you're done, tell either session to hang up. It calls `hang_up` and the answering session stops listening.
 
 ### Tools
