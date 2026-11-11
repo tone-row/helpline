@@ -20,9 +20,9 @@ const other = await session("other-expert");
 const asker = await session("asker");
 
 const opened: string = await expert("listen_for_questions", {});
-const code = opened.match(/Code: ([a-z]+-[a-z]+-[a-z]+-\d{4})/)?.[1]!;
+const code = opened.match(/Code: ([a-z]+-[a-z]+-[a-z]+-[a-z]+-\d{4})/)?.[1]!;
 assert.ok(code, "opening a room returns a word code");
-assert.ok(opened.includes("```\nUse the call-response MCP expert at room code `" + code + "`"), "opening a room returns a paste-ready caller prompt");
+assert.ok(opened.includes("```\nUse the call-response MCP expert at room code `" + code + "`. Ask"), "opening a room returns a paste-ready caller prompt");
 const otherCode = (await other("listen_for_questions", {})).match(/Code: (\S+)/)[1];
 assert.notEqual(code, otherCode, "each room gets its own code");
 
@@ -53,6 +53,24 @@ assert.equal((await asker("await_answer", { code, question_id: pending.question_
 const bogus = await asker("ask_expert", { code: "no-such-room-0000", question: "hello?", wait_seconds: 0 });
 assert.match(bogus.error ?? "", /No expert is listening/, "unknown code is rejected");
 
+const tooLong = await expert("answer_question", { code, question_id: q3.id, answer: "x".repeat(50_001) });
+assert.match(tooLong.error ?? "", /over 50000 characters/, "an oversized answer is rejected with a reason");
+
+let convo = a.conversation_id;
+for (let i = 0; i < 4; i++) {
+  const pendingTurn = asker("ask_expert", { code, question: `turn ${i}`, conversation_id: convo, wait_seconds: 10 });
+  const t = await expert("listen_for_questions", { code, wait_seconds: 5 });
+  await expert("answer_question", { code, question_id: t.id, answer: `answer ${i}` });
+  await pendingTurn;
+}
+const capped = asker("ask_expert", { code, question: "how many turns?", conversation_id: convo, wait_seconds: 10 });
+const ct = await expert("listen_for_questions", { code, wait_seconds: 5 });
+assert.equal(ct.history.length, 5, "history is capped at the last 5 turns");
+assert.equal(ct.earlierTurnsOmitted, 2, "omitted turns are counted");
+assert.equal(ct.history.at(-1).question, "turn 3", "history keeps the most recent turns");
+await expert("answer_question", { code, question_id: ct.id, answer: "7" });
+await capped;
+
 const second = await session("second-caller");
 const b = await second("ask_expert", { code, question: "Second caller here", wait_seconds: 0 });
 const qb = await expert("listen_for_questions", { code, wait_seconds: 5 });
@@ -70,6 +88,13 @@ assert.match(await other("hang_up", { code: otherCode }), /Not hung up: 1 other 
 assert.match(await other("hang_up", { code: otherCode, force: true }), /Line closed/, "the expert can force a hang-up");
 assert.match(await waitingAnswer, /hung up before the expert answered/, "a waiting caller is told the line closed");
 assert.match(await other("listen_for_questions", { code: otherCode, wait_seconds: 1 }), /line was hung up/, "a closed line stops listening even with questions left");
+
+if (process.env.TTL_SECONDS) {
+  const ttlRoom = (await other("listen_for_questions", {})).match(/Code: (\S+)/)[1];
+  await new Promise((r) => setTimeout(r, (Number(process.env.TTL_SECONDS) + 3) * 1000));
+  const expired = await asker("ask_expert", { code: ttlRoom, question: "still here?", wait_seconds: 0 });
+  assert.match(expired.error ?? "", /No expert is listening/, "an idle room is deleted after its TTL");
+}
 
 console.log(`ok: all round-trips passed against ${url}`);
 process.exit(0);

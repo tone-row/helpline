@@ -7,51 +7,84 @@ type Question = {
   askedAt: number;
 } & ({ status: "waiting"; answer: null } | { status: "answered"; answer: string });
 
-type RoomState = { openedAt: number; closedAt?: number; questions: Question[] };
+type Meta = { openedAt: number; closedAt?: number };
+
+type Loaded = { meta: Meta | null; questions: Map<string, Question> };
 
 const ACTIVE_MS = 10 * 60 * 1000;
+const HISTORY_TURNS = 5;
 
 export type HangUpResult = { status: "closed" } | { status: "others-connected"; otherCallers: number };
 
-export type Delivered = { closed: true } | {
-  id: string;
-  conversationId: string;
-  text: string;
-  history: { question: string; answer: string }[];
-};
+export type Delivered =
+  | { closed: true }
+  | {
+      id: string;
+      conversationId: string;
+      text: string;
+      history: { question: string; answer: string }[];
+      earlierTurnsOmitted: number;
+    };
 
 export type AnswerResult =
   | { status: "answered"; answer: string; conversationId: string }
   | { status: "pending" }
   | { status: "closed" };
 
-const newId = () => crypto.randomUUID().slice(0, 8);
+type Env = { ROOM_TTL_SECONDS?: string };
 
-export class Room extends DurableObject {
-  #state: RoomState | null | undefined;
+const newId = () => crypto.randomUUID().slice(0, 8);
+const questionKey = (q: Question) => `q:${String(q.askedAt).padStart(15, "0")}:${q.id}`;
+
+export class Room extends DurableObject<Env> {
+  #loaded: Loaded | undefined;
   #waiters = new Set<() => void>();
 
-  async #load() {
-    if (this.#state === undefined) this.#state = (await this.ctx.storage.get<RoomState>("state")) ?? null;
-    return this.#state;
+  get #ttlMs() {
+    return Number(this.env.ROOM_TTL_SECONDS ?? 24 * 60 * 60) * 1000;
   }
 
-  async #save(state: RoomState) {
-    this.#state = state;
-    await this.ctx.storage.put("state", state);
+  async #load(): Promise<Loaded> {
+    if (!this.#loaded) {
+      const meta = (await this.ctx.storage.get<Meta>("meta")) ?? null;
+      const stored = await this.ctx.storage.list<Question>({ prefix: "q:" });
+      this.#loaded = { meta, questions: new Map([...stored.values()].map((q) => [q.id, q])) };
+    }
+    return this.#loaded;
+  }
+
+  async #touch() {
+    await this.ctx.storage.setAlarm(Date.now() + this.#ttlMs);
+  }
+
+  #wake() {
     for (const wake of this.#waiters) wake();
   }
 
+  async #putMeta(meta: Meta) {
+    (await this.#load()).meta = meta;
+    await this.ctx.storage.put("meta", meta);
+    await this.#touch();
+    this.#wake();
+  }
+
+  async #putQuestion(q: Question) {
+    (await this.#load()).questions.set(q.id, q);
+    await this.ctx.storage.put(questionKey(q), q);
+    await this.#touch();
+    this.#wake();
+  }
+
   async #opened() {
-    const state = await this.#load();
-    if (!state) throw new Error("No expert is listening on that code. Check the code, or ask the expert to call listen without a code to open a new one.");
-    return state;
+    const room = await this.#load();
+    if (!room.meta) throw new Error("No expert is listening on that code. Check the code, or ask the expert to open a new room.");
+    return { meta: room.meta, questions: room.questions };
   }
 
   async #live() {
-    const state = await this.#opened();
-    if (state.closedAt) throw new Error("This line was hung up. Ask the expert session to open a new room if you need it again.");
-    return state;
+    const room = await this.#opened();
+    if (room.meta.closedAt) throw new Error("This line was hung up. Ask the expert session to open a new room if you need it again.");
+    return room;
   }
 
   #waitFor<T>(check: () => T | null, waitMs: number): Promise<T | null> {
@@ -71,65 +104,84 @@ export class Room extends DurableObject {
     });
   }
 
+  #isClosed() {
+    const meta = this.#loaded?.meta;
+    return !meta || Boolean(meta.closedAt);
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+    this.#loaded = { meta: null, questions: new Map() };
+    this.#wake();
+  }
+
   async open() {
-    if (!(await this.#load())) await this.#save({ openedAt: Date.now(), questions: [] });
+    if (!(await this.#load()).meta) await this.#putMeta({ openedAt: Date.now() });
   }
 
   async ask(text: string, conversationId: string | undefined) {
-    const state = await this.#live();
-    if (conversationId && !state.questions.some((q) => q.conversationId === conversationId)) {
+    const { questions } = await this.#live();
+    if (conversationId && ![...questions.values()].some((q) => q.conversationId === conversationId)) {
       throw new Error(`Unknown conversation_id ${conversationId}.`);
     }
-    const question: Question = { id: newId(), conversationId: conversationId ?? newId(), text, askedAt: Date.now(), status: "waiting", answer: null };
-    await this.#save({ ...state, questions: [...state.questions, question] });
+    const question: Question = {
+      id: newId(),
+      conversationId: conversationId ?? newId(),
+      text,
+      askedAt: Date.now(),
+      status: "waiting",
+      answer: null,
+    };
+    await this.#putQuestion(question);
     return question.id;
   }
 
   async next(waitMs: number): Promise<Delivered | null> {
     await this.#opened();
+    await this.#touch();
     return this.#waitFor((): Delivered | null => {
-      if (this.#state!.closedAt) return { closed: true };
-      const questions = this.#state!.questions;
+      if (this.#isClosed()) return { closed: true };
+      const questions = [...this.#loaded!.questions.values()];
       const q = questions.find((x) => x.status === "waiting");
       if (!q) return null;
-      const history = questions
+      const turns = questions
         .filter((x) => x.conversationId === q.conversationId && x.status === "answered")
         .map((x) => ({ question: x.text, answer: x.answer! }));
-      return { id: q.id, conversationId: q.conversationId, text: q.text, history };
+      const history = turns.slice(-HISTORY_TURNS);
+      return { id: q.id, conversationId: q.conversationId, text: q.text, history, earlierTurnsOmitted: turns.length - history.length };
     }, waitMs);
   }
 
   async answer(questionId: string, answer: string) {
-    const state = await this.#live();
-    const q = state.questions.find((x) => x.id === questionId);
+    const { questions } = await this.#live();
+    const q = questions.get(questionId);
     if (!q) throw new Error(`Unknown question_id ${questionId}.`);
     if (q.status === "answered") throw new Error(`Question ${questionId} is already answered.`);
-    const questions = state.questions.map((x): Question => (x.id === questionId ? { ...x, status: "answered", answer } : x));
-    await this.#save({ ...state, questions });
+    await this.#putQuestion({ ...q, status: "answered", answer });
   }
 
   async awaitAnswer(questionId: string, waitMs: number): Promise<AnswerResult> {
-    const state = await this.#opened();
-    if (!state.questions.some((x) => x.id === questionId)) throw new Error(`Unknown question_id ${questionId}.`);
+    const { questions } = await this.#opened();
+    if (!questions.has(questionId)) throw new Error(`Unknown question_id ${questionId}.`);
     const result = await this.#waitFor((): AnswerResult | null => {
-      const q = this.#state!.questions.find((x) => x.id === questionId)!;
-      if (q.status === "answered") return { status: "answered", answer: q.answer, conversationId: q.conversationId };
-      return this.#state!.closedAt ? { status: "closed" } : null;
+      const q = this.#loaded!.questions.get(questionId);
+      if (q?.status === "answered") return { status: "answered", answer: q.answer, conversationId: q.conversationId };
+      return this.#isClosed() ? { status: "closed" } : null;
     }, waitMs);
     return result ?? { status: "pending" };
   }
 
   async hangUp(conversationId: string | undefined, force: boolean): Promise<HangUpResult> {
-    const state = await this.#opened();
-    if (state.closedAt) return { status: "closed" };
+    const { meta, questions } = await this.#opened();
+    if (meta.closedAt) return { status: "closed" };
     const since = Date.now() - ACTIVE_MS;
     const others = new Set(
-      state.questions
+      [...questions.values()]
         .filter((q) => q.conversationId !== conversationId && (q.status === "waiting" || q.askedAt > since))
         .map((q) => q.conversationId),
     );
     if (others.size > 0 && !force) return { status: "others-connected", otherCallers: others.size };
-    await this.#save({ ...state, closedAt: Date.now() });
+    await this.#putMeta({ ...meta, closedAt: Date.now() });
     return { status: "closed" };
   }
 }

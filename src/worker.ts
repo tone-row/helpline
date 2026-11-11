@@ -5,13 +5,13 @@ import type { Room } from "./room.ts";
 
 export { Room } from "./room.ts";
 
-type Env = { ROOM: DurableObjectNamespace<Room> };
+type Env = { ROOM: DurableObjectNamespace<Room>; LIMITER: RateLimit };
 
 const DEFAULT_WAIT_SECONDS = 25;
-const MCP_URL = "https://call-response.tone-row.workers.dev/mcp";
+const MAX_TEXT = 50_000;
 
 const callerPrompt = (roomCode: string) =>
-  `Use the call-response MCP expert at room code \`${roomCode}\` (server: ${MCP_URL}). ` +
+  `Use the call-response MCP expert at room code \`${roomCode}\`. ` +
   `Ask it questions with ask_expert, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.`;
 
 const WORDS = (
@@ -25,16 +25,18 @@ const WORDS = (
 ).split(" ");
 
 function newCode() {
-  const bytes = crypto.getRandomValues(new Uint32Array(4));
-  const words = [0, 1, 2].map((i) => WORDS[bytes[i] % WORDS.length]);
-  return [...words, String(bytes[3] % 10000).padStart(4, "0")].join("-");
+  const bytes = crypto.getRandomValues(new Uint32Array(5));
+  const words = [0, 1, 2, 3].map((i) => WORDS[bytes[i] % WORDS.length]);
+  return [...words, String(bytes[4] % 10000).padStart(4, "0")].join("-");
 }
 
 const text = (value: unknown) => ({
   content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
 });
 
-const code = z.string().describe("The room code the expert got from listen_for_questions, like 'heron-maple-cedar-7311'.");
+const code = z.string().describe("The room code the expert got from listen_for_questions, like 'heron-maple-cedar-otter-7311'.");
+const longText = (what: string) =>
+  z.string().max(MAX_TEXT, `${what} is over ${MAX_TEXT} characters. Shorten it, or split it across several questions.`);
 const waitSeconds = z
   .number()
   .int()
@@ -96,7 +98,7 @@ function buildServer(env: Env) {
       inputSchema: {
         code,
         question_id: z.string(),
-        answer: z.string().describe("Your full answer. The asker sees only this text, so make it self-contained."),
+        answer: longText("Answer").describe("Your full answer. The asker sees only this text, so make it self-contained."),
       },
     },
     async ({ code: roomCode, question_id, answer }) => {
@@ -123,7 +125,7 @@ function buildServer(env: Env) {
         "Ask a question of an expert session listening on a room code. Blocks until it answers or wait_seconds passes. After your first answer, pass its conversation_id on every later question. That gives the expert the earlier turns, and lets hang_up tell you apart from other callers.",
       inputSchema: {
         code,
-        question: z.string().describe("Self-contained question. The expert does not see your context."),
+        question: longText("Question").describe("Self-contained question. The expert does not see your context."),
         conversation_id: z.string().optional(),
         wait_seconds: waitSeconds,
       },
@@ -170,6 +172,9 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname !== "/mcp") return new Response("call-response MCP server. Connect to /mcp.\n");
+    const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
+    const { success } = await env.LIMITER.limit({ key: ip });
+    if (!success) return new Response("Too many requests. Slow down and retry in a minute.\n", { status: 429 });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await buildServer(env).connect(transport);
     return transport.handleRequest(request);
