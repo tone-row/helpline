@@ -17,7 +17,8 @@ Live at `https://helpline.foo/mcp`. There is no auth. The room code is the only 
    Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.
    ```
 3. Paste it into the other session, followed by your question.
-4. When you're done, tell either session to hang up. The expert stops listening.
+4. Tell the expert to start taking calls. It waits for your go-ahead so the code reaches you first. Questions asked in the meantime wait in the room.
+5. When you're done, tell either session to hang up. The expert stops taking calls.
 
 ## Tools
 
@@ -49,5 +50,6 @@ npm test                                      # protocol round-trips against loc
 npm test -- https://helpline.foo/mcp
 TTL_SECONDS=4 npm test                        # also checks room expiry; run dev with --var ROOM_TTL_SECONDS:4
 npm run test:claude -- <url>                  # two real Claude sessions pass facts through a room
+npm run test:announce -- <url> 4              # does each model show the code before taking calls?
 npm run deploy
 ```

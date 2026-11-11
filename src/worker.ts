@@ -73,13 +73,13 @@ function buildServer(env: Env) {
         [
           `Helpline open. Code: ${fresh}`,
           "",
-          "Show the user this block exactly, so they can paste it into the session that will call:",
+          "Do not call take_calls yet. Reply to the user with this block exactly, then end your turn. The user cannot see this tool result, and nobody can call until they have the block:",
           "",
           "```",
           callerPrompt(fresh),
           "```",
           "",
-          "Then call take_calls with this code and keep taking calls.",
+          "Tell the user to paste it into the calling session and then tell you to start taking calls. When they do, call take_calls with this code. Questions asked in the meantime wait for you.",
         ].join("\n"),
       );
     },
