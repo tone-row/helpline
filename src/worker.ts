@@ -11,8 +11,8 @@ const DEFAULT_WAIT_SECONDS = 25;
 const MAX_TEXT = 50_000;
 
 const callerPrompt = (roomCode: string) =>
-  `Use the call-response MCP expert at room code \`${roomCode}\`. ` +
-  `Ask it questions with ask_expert, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.`;
+  `Call the helpline at room code \`${roomCode}\`. ` +
+  `Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.`;
 
 const WORDS = (
   "amber anvil aspen badger basil beacon birch bison bramble breeze brook cactus canyon cedar cinder clover " +
@@ -34,7 +34,7 @@ const text = (value: unknown) => ({
   content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
 });
 
-const code = z.string().describe("The room code the expert got from listen_for_questions, like 'heron-maple-cedar-otter-7311'.");
+const code = z.string().describe("The room code from open_helpline, like 'heron-maple-cedar-otter-7311'.");
 const longText = (what: string) =>
   z.string().max(MAX_TEXT, `${what} is over ${MAX_TEXT} characters. Shorten it, or split it across several questions.`);
 const waitSeconds = z
@@ -48,62 +48,71 @@ const waitSeconds = z
 function buildServer(env: Env) {
   const room = (roomCode: string) => env.ROOM.get(env.ROOM.idFromName(roomCode.trim().toLowerCase()));
   const server = new McpServer(
-    { name: "call-response", version: "0.2.0" },
+    { name: "helpline", version: "0.3.0" },
     {
       instructions: [
-        "call-response lets one LLM session act as an expert for another, linked by a room code.",
-        "Expert: call listen_for_questions with no code to open a room. Show the user the code so they can pass it to the asking session. Then call listen_for_questions with the code in a loop, answering each question with answer_question.",
-        "Asker: call ask_expert with the code the user gives you. If it returns pending, call await_answer. Pass conversation_id from an answer to ask a follow-up with earlier turns as context.",
+        "Helpline lets one LLM session act as an expert for another, linked by a room code.",
+        "Expert: call open_helpline, show the user the block it returns, then call take_calls in a loop, answering each question with answer_call.",
+        "Caller: call call_helpline with the code the user gives you. If it returns pending, call await_answer. Reuse conversation_id from your first answer on every later question.",
         "Either side can call hang_up to close the line when the user is done. It refuses while other callers are still active unless force is true.",
       ].join("\n"),
     },
   );
 
   server.registerTool(
-    "listen_for_questions",
+    "open_helpline",
     {
       description:
-        "Act as an expert. Without a code, opens a new room and returns its code immediately; tell the user the code. With a code, blocks until a question arrives and returns it with earlier turns of its conversation. Answer with answer_question, then call this again with the same code.",
-      inputSchema: { code: code.optional(), wait_seconds: waitSeconds },
+        "Open a helpline so another LLM session can call you with questions you answer from your own context. Returns a room code and a block for the user to paste into the calling session. Then call take_calls.",
+      inputSchema: {},
     },
-    async ({ code: roomCode, wait_seconds }) => {
-      if (!roomCode) {
-        const fresh = newCode();
-        await room(fresh).open();
-        return text(
-          [
-            `Room open. Code: ${fresh}`,
-            "",
-            "Show the user this block exactly, so they can paste it into the session that will ask questions:",
-            "",
-            "```",
-            callerPrompt(fresh),
-            "```",
-            "",
-            "Then call listen_for_questions with this code and keep listening.",
-          ].join("\n"),
-        );
-      }
-      const question = await room(roomCode).next((wait_seconds ?? DEFAULT_WAIT_SECONDS) * 1000);
-      if (!question) return text("No question yet. Call listen_for_questions again with the same code to keep listening.");
-      if ("closed" in question) return text("The line was hung up. Stop listening and tell the user the call ended.");
-      return text({ ...question, next: "Answer from your own context with answer_question, then listen again." });
+    async () => {
+      const fresh = newCode();
+      await room(fresh).open();
+      return text(
+        [
+          `Helpline open. Code: ${fresh}`,
+          "",
+          "Show the user this block exactly, so they can paste it into the session that will call:",
+          "",
+          "```",
+          callerPrompt(fresh),
+          "```",
+          "",
+          "Then call take_calls with this code and keep taking calls.",
+        ].join("\n"),
+      );
     },
   );
 
   server.registerTool(
-    "answer_question",
+    "take_calls",
     {
-      description: "Reply to a question you received from listen_for_questions.",
+      description:
+        "Wait for the next question on your helpline. Blocks until one arrives and returns it with earlier turns of its conversation. Answer with answer_call, then call this again with the same code.",
+      inputSchema: { code, wait_seconds: waitSeconds },
+    },
+    async ({ code: roomCode, wait_seconds }) => {
+      const question = await room(roomCode).next((wait_seconds ?? DEFAULT_WAIT_SECONDS) * 1000);
+      if (!question) return text("No calls yet. Call take_calls again with the same code to keep waiting.");
+      if ("closed" in question) return text("The line was hung up. Stop taking calls and tell the user the helpline is closed.");
+      return text({ ...question, next: "Answer from your own context with answer_call, then take_calls again." });
+    },
+  );
+
+  server.registerTool(
+    "answer_call",
+    {
+      description: "Reply to a question you received from take_calls.",
       inputSchema: {
         code,
         question_id: z.string(),
-        answer: longText("Answer").describe("Your full answer. The asker sees only this text, so make it self-contained."),
+        answer: longText("Answer").describe("Your full answer. The caller sees only this text, so make it self-contained."),
       },
     },
     async ({ code: roomCode, question_id, answer }) => {
       await room(roomCode).answer(question_id, answer);
-      return text("Answer delivered. Call listen_for_questions with the same code to wait for the next question.");
+      return text("Answer delivered. Call take_calls with the same code to wait for the next question.");
     },
   );
 
@@ -119,10 +128,10 @@ function buildServer(env: Env) {
   }
 
   server.registerTool(
-    "ask_expert",
+    "call_helpline",
     {
       description:
-        "Ask a question of an expert session listening on a room code. Blocks until it answers or wait_seconds passes. After your first answer, pass its conversation_id on every later question. That gives the expert the earlier turns, and lets hang_up tell you apart from other callers.",
+        "Ask a question of the expert session answering a helpline room code. Blocks until it answers or wait_seconds passes. After your first answer, pass its conversation_id on every later question. That gives the expert the earlier turns, and lets hang_up tell you apart from other callers.",
       inputSchema: {
         code,
         question: longText("Question").describe("Self-contained question. The expert does not see your context."),
@@ -139,7 +148,7 @@ function buildServer(env: Env) {
   server.registerTool(
     "await_answer",
     {
-      description: "Keep waiting for the answer to a question from ask_expert that came back pending.",
+      description: "Keep waiting for the answer to a question from call_helpline that came back pending.",
       inputSchema: { code, question_id: z.string(), wait_seconds: waitSeconds },
     },
     async ({ code: roomCode, question_id, wait_seconds }) => awaitAnswer(roomCode, question_id, wait_seconds),
@@ -149,7 +158,7 @@ function buildServer(env: Env) {
     "hang_up",
     {
       description:
-        "Close the line when the user is done, from either side. The expert stops listening and no more questions can be asked. Refuses while other callers have been active in the last 10 minutes, unless force is true.",
+        "Close the helpline when the user is done, from either side. The expert stops taking calls and no more questions can be asked. Refuses while other callers have been active in the last 10 minutes, unless force is true.",
       inputSchema: {
         code,
         conversation_id: z.string().optional().describe("Your conversation_id, if you asked anything, so your own questions don't count as another caller."),
@@ -158,7 +167,7 @@ function buildServer(env: Env) {
     },
     async ({ code: roomCode, conversation_id, force }) => {
       const result = await room(roomCode).hangUp(conversation_id, force ?? false);
-      if (result.status === "closed") return text("Line closed. The expert will stop listening.");
+      if (result.status === "closed") return text("Helpline closed. The expert will stop taking calls.");
       return text(
         `Not hung up: ${result.otherCallers} other caller(s) used this line in the last 10 minutes. Leave it open, or call hang_up with force: true if the user insists.`,
       );
@@ -171,7 +180,7 @@ function buildServer(env: Env) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname !== "/mcp") return new Response("call-response MCP server. Connect to /mcp.\n");
+    if (pathname !== "/mcp") return new Response("Helpline. An MCP server that lets one LLM session answer another's questions. Connect to https://helpline.foo/mcp\nSource: https://github.com/tone-row/helpline\n");
     const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
     const { success } = await env.LIMITER.limit({ key: ip });
     if (!success) return new Response("Too many requests. Slow down and retry in a minute.\n", { status: 429 });

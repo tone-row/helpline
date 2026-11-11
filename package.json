@@ -1,5 +1,5 @@
 {
-  "name": "call-response",
+  "name": "helpline",
   "version": "1.0.0",
   "scripts": {
     "test": "node test/roundtrip.ts",

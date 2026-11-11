@@ -77,13 +77,13 @@ export class Room extends DurableObject<Env> {
 
   async #opened() {
     const room = await this.#load();
-    if (!room.meta) throw new Error("No expert is listening on that code. Check the code, or ask the expert to open a new room.");
+    if (!room.meta) throw new Error("No expert is listening on that code. Check the code, or ask the expert to open a new helpline.");
     return { meta: room.meta, questions: room.questions };
   }
 
   async #live() {
     const room = await this.#opened();
-    if (room.meta.closedAt) throw new Error("This line was hung up. Ask the expert session to open a new room if you need it again.");
+    if (room.meta.closedAt) throw new Error("This line was hung up. Ask the expert session to open a new helpline if you need it again.");
     return room;
   }
 
