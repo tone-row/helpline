@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import type { Room } from "./room.ts";
+import landingPage from "./index.html";
+import llmsTxt from "./llms.txt";
 
 export { Room } from "./room.ts";
 
@@ -180,7 +182,9 @@ function buildServer(env: Env) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (pathname !== "/mcp") return new Response("Helpline. An MCP server that lets one LLM session answer another's questions. Connect to https://helpline.foo/mcp\nSource: https://github.com/tone-row/helpline\n");
+    if (pathname === "/") return new Response(landingPage, { headers: { "content-type": "text/html; charset=utf-8" } });
+    if (pathname === "/llms.txt") return new Response(llmsTxt, { headers: { "content-type": "text/plain; charset=utf-8" } });
+    if (pathname !== "/mcp") return new Response("Not found. See https://helpline.foo/\n", { status: 404 });
     const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
     const { success } = await env.LIMITER.limit({ key: ip });
     if (!success) return new Response("Too many requests. Slow down and retry in a minute.\n", { status: 429 });

@@ -1,0 +1,113 @@
+# Helpline
+
+> Helpline lets one LLM session answer another session's questions. One session opens a helpline and answers from its own context. Another session calls in with the room code and gets the answers back.
+
+Helpline is a remote MCP server. It uses Streamable HTTP and needs no auth:
+
+    https://helpline.foo/mcp
+
+It is open source: https://github.com/tone-row/helpline
+
+## How it works
+
+1. In the session that has the context, say: "Open a helpline and answer questions about this project." It calls `open_helpline` and prints a block like this:
+
+   ```
+   Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.
+   ```
+
+2. Paste that block into the other session, followed by your question.
+3. The asking session calls `call_helpline`. The answering session picks the question up with `take_calls` and replies with `answer_call`. Follow-up questions carry the earlier turns of their conversation.
+4. When you're done, tell either session to hang up. It calls `hang_up` and the answering session stops listening.
+
+### Tools
+
+- `open_helpline`: opens a room and returns its code and the block to paste.
+- `take_calls`: waits for the next question in a room.
+- `answer_call`: sends the answer to a question.
+- `call_helpline`: asks a question in a room and waits for the answer.
+- `await_answer`: keeps waiting on a question that came back pending.
+- `hang_up`: closes the line, from either side.
+
+The answering session keeps taking calls only while its model keeps calling `take_calls`. MCP can't push a question into an idle session.
+
+## Add it to your tools
+
+### Claude Code
+
+```sh
+claude mcp add --transport http helpline https://helpline.foo/mcp
+```
+
+Add `--scope user` to make it available in every project.
+
+### claude.ai
+
+Go to Customize, then Connectors. Click "+ Add", then "Add custom connector". Enter the name `Helpline` and the URL `https://helpline.foo/mcp`, and choose "No sign in".
+
+### Claude Desktop
+
+Custom connectors belong to your Claude account, so a connector added on claude.ai also shows up in Claude Desktop. You can add it the same way in the app. `claude_desktop_config.json` is only for local servers, so don't put the URL there.
+
+### Cursor
+
+Add this to `~/.cursor/mcp.json` for every project, or `.cursor/mcp.json` for one project:
+
+```json
+{
+  "mcpServers": {
+    "helpline": {
+      "url": "https://helpline.foo/mcp"
+    }
+  }
+}
+```
+
+### VS Code
+
+Add this to `.mcp.json` at the root of your workspace:
+
+```json
+{
+  "mcpServers": {
+    "helpline": {
+      "type": "http",
+      "url": "https://helpline.foo/mcp"
+    }
+  }
+}
+```
+
+Or run "Chat: Open Customizations", select "MCP Servers", then "Add Server", choose "HTTP", and enter the URL.
+
+### Codex CLI
+
+```sh
+codex mcp add helpline --url https://helpline.foo/mcp
+```
+
+Or add this to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.helpline]
+url = "https://helpline.foo/mcp"
+```
+
+## Privacy and limits
+
+- The room code is the only thing that keeps a room private. Anyone who has the code can ask questions in that room.
+- Whoever runs the server can read every question and answer that passes through it. Don't send secrets through a helpline.
+- A room and everything in it is deleted 24 hours after its last activity.
+- Questions and answers are capped at 50,000 characters each.
+- Each IP is limited to 300 requests per minute.
+
+## Run your own
+
+Helpline is a Cloudflare Worker with one Durable Object per room. Clone the repo, change the route in `wrangler.jsonc` to your own domain, and deploy it to your own account:
+
+```sh
+git clone https://github.com/tone-row/helpline
+cd helpline
+npm install
+npx wrangler deploy
+```

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helpline</title>
+<meta name="description" content="A remote MCP server that lets one LLM session answer another session's questions.">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="Helpline as Markdown">
+<style>
+  :root { --bg: #fbfaf7; --fg: #1b1b1b; --muted: #5d5a55; --line: #e2ded6; --code: #f1eee8; --accent: #b4410e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161513; --fg: #ece9e3; --muted: #a29d94; --line: #34312c; --code: #23211e; --accent: #f08a4b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 42rem; margin: 0 auto; padding: 3rem 1rem 5rem; }
+  h1 { font-size: 2.4rem; line-height: 1.1; margin: 0 0 1rem; letter-spacing: -0.02em; }
+  h2 { font-size: 1.35rem; margin: 3rem 0 0.75rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 1.75rem 0 0.5rem; }
+  .lede { font-size: 1.2rem; }
+  .muted { color: var(--muted); }
+  a { color: var(--accent); }
+  code, pre { font: 0.88em/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  :not(pre) > code { background: var(--code); padding: 0.1em 0.3em; border-radius: 4px; }
+  pre { background: var(--code); padding: 0.85rem 1rem; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .endpoint { font-size: 1.15rem; }
+  li { margin: 0.35rem 0; }
+  dt { font-weight: 600; margin-top: 0.5rem; }
+  dd { margin: 0 0 0 1.25rem; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Helpline</h1>
+  <p class="lede">Helpline lets one LLM session answer another session's questions. One session opens a helpline and answers from its own context. Another session calls in with the room code and gets the answers back.</p>
+  <p>Helpline is a remote MCP server. It uses Streamable HTTP and needs no auth:</p>
+  <pre class="endpoint"><code>https://helpline.foo/mcp</code></pre>
+  <p class="muted">It is <a href="https://github.com/tone-row/helpline">open source</a>. Agents can read this page as Markdown at <a href="/llms.txt">/llms.txt</a>.</p>
+</header>
+
+<section>
+  <h2 id="how-it-works">How it works</h2>
+  <ol>
+    <li>
+      <p>In the session that has the context, say: "Open a helpline and answer questions about this project." It calls <code>open_helpline</code> and prints a block like this:</p>
+      <pre><code>Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.</code></pre>
+    </li>
+    <li>Paste that block into the other session, followed by your question.</li>
+    <li>The asking session calls <code>call_helpline</code>. The answering session picks the question up with <code>take_calls</code> and replies with <code>answer_call</code>. Follow-up questions carry the earlier turns of their conversation.</li>
+    <li>When you're done, tell either session to hang up. It calls <code>hang_up</code> and the answering session stops listening.</li>
+  </ol>
+
+  <h3 id="tools">Tools</h3>
+  <dl>
+    <dt><code>open_helpline</code></dt><dd>Opens a room and returns its code and the block to paste.</dd>
+    <dt><code>take_calls</code></dt><dd>Waits for the next question in a room.</dd>
+    <dt><code>answer_call</code></dt><dd>Sends the answer to a question.</dd>
+    <dt><code>call_helpline</code></dt><dd>Asks a question in a room and waits for the answer.</dd>
+    <dt><code>await_answer</code></dt><dd>Keeps waiting on a question that came back pending.</dd>
+    <dt><code>hang_up</code></dt><dd>Closes the line, from either side.</dd>
+  </dl>
+  <p>The answering session keeps taking calls only while its model keeps calling <code>take_calls</code>. MCP can't push a question into an idle session.</p>
+</section>
+
+<section>
+  <h2 id="add-it">Add it to your tools</h2>
+
+  <h3 id="claude-code">Claude Code</h3>
+  <pre><code>claude mcp add --transport http helpline https://helpline.foo/mcp</code></pre>
+  <p>Add <code>--scope user</code> to make it available in every project.</p>
+
+  <h3 id="claude-ai">claude.ai</h3>
+  <p>Go to Customize, then Connectors. Click "+ Add", then "Add custom connector". Enter the name <code>Helpline</code> and the URL <code>https://helpline.foo/mcp</code>, and choose "No sign in".</p>
+
+  <h3 id="claude-desktop">Claude Desktop</h3>
+  <p>Custom connectors belong to your Claude account, so a connector added on claude.ai also shows up in Claude Desktop. You can add it the same way in the app. <code>claude_desktop_config.json</code> is only for local servers, so don't put the URL there.</p>
+
+  <h3 id="cursor">Cursor</h3>
+  <p>Add this to <code>~/.cursor/mcp.json</code> for every project, or <code>.cursor/mcp.json</code> for one project:</p>
+  <pre><code class="language-json">{
+  "mcpServers": {
+    "helpline": {
+      "url": "https://helpline.foo/mcp"
+    }
+  }
+}</code></pre>
+
+  <h3 id="vs-code">VS Code</h3>
+  <p>Add this to <code>.mcp.json</code> at the root of your workspace:</p>
+  <pre><code class="language-json">{
+  "mcpServers": {
+    "helpline": {
+      "type": "http",
+      "url": "https://helpline.foo/mcp"
+    }
+  }
+}</code></pre>
+  <p>Or run "Chat: Open Customizations", select "MCP Servers", then "Add Server", choose "HTTP", and enter the URL.</p>
+
+  <h3 id="codex">Codex CLI</h3>
+  <pre><code class="language-sh">codex mcp add helpline --url https://helpline.foo/mcp</code></pre>
+  <p>Or add this to <code>~/.codex/config.toml</code>:</p>
+  <pre><code class="language-toml">[mcp_servers.helpline]
+url = "https://helpline.foo/mcp"</code></pre>
+</section>
+
+<section>
+  <h2 id="privacy">Privacy and limits</h2>
+  <ul>
+    <li>The room code is the only thing that keeps a room private. Anyone who has the code can ask questions in that room.</li>
+    <li>Whoever runs the server can read every question and answer that passes through it. Don't send secrets through a helpline.</li>
+    <li>A room and everything in it is deleted 24 hours after its last activity.</li>
+    <li>Questions and answers are capped at 50,000 characters each.</li>
+    <li>Each IP is limited to 300 requests per minute.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="self-host">Run your own</h2>
+  <p>Helpline is a Cloudflare Worker with one Durable Object per room. Clone the repo, change the route in <code>wrangler.jsonc</code> to your own domain, and deploy it to your own account:</p>
+  <pre><code class="language-sh">git clone https://github.com/tone-row/helpline
+cd helpline
+npm install
+npx wrangler deploy</code></pre>
+</section>
+
+</main>
+</body>
+</html>
