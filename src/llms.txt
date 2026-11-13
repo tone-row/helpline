@@ -13,7 +13,7 @@ It is open source: https://github.com/tone-row/helpline
 1. In the session that has the context, say: "Open a helpline and answer questions about this project." It calls `open_helpline`, shows you a block like this, and stops there:
 
    ```
-   Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.
+   Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer.
    ```
 
 2. Paste that block into the other session along with your question. The question waits in the room until the expert picks it up.

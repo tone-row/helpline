@@ -4,13 +4,9 @@ import { z } from "zod";
 import type { Room } from "./room.ts";
 import landingPage from "./index.html";
 import llmsTxt from "./llms.txt";
-import gintoNord from "./fonts/ginto-nord.woff2";
-import diatype from "./fonts/diatype.woff2";
 import diatypeMono from "./fonts/diatype-mono.woff2";
 
 const fonts: Record<string, ArrayBuffer> = {
-  "/fonts/ginto-nord.woff2": gintoNord,
-  "/fonts/diatype.woff2": diatype,
   "/fonts/diatype-mono.woff2": diatypeMono,
 };
 
