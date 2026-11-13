@@ -165,11 +165,12 @@ npx wrangler deploy</code></pre>
   const FLAP = [0, 1, 2, 1];
   const LEAN = { "-1": "\\", "1": "/" };
   const MODES = {
-    cruise: { speed: 55, accel: 90, flapHz: 4, lift: 22, lasts: [2, 5] },
-    dart: { speed: 170, accel: 420, flapHz: 11, lift: 30, lasts: [0.3, 0.8] },
-    glide: { speed: 60, accel: 0, flapHz: 0, lift: 0, lasts: [0.6, 1.5] },
-    flee: { speed: 380, accel: 1500, flapHz: 16, lift: 34, lasts: [0.9, 0.9] },
+    cruise: { speed: 55, spring: 4, accel: 160, flapHz: 3, lift: 26, lasts: [2, 5] },
+    dart: { speed: 170, spring: 8, accel: 600, flapHz: 4, lift: 34, lasts: [0.3, 0.8] },
+    glide: { speed: 60, spring: 0, accel: 0, flapHz: 0, lift: 0, lasts: [0.6, 1.5] },
+    flee: { speed: 380, spring: 12, accel: 2000, flapHz: 5, lift: 40, lasts: [0.9, 0.9] },
   };
+  const DAMPING = 0.35;
   const NEXT = {
     cruise: ["cruise", "dart", "glide", "glide"],
     dart: ["glide", "cruise"],
@@ -213,7 +214,7 @@ npx wrangler deploy</code></pre>
   };
 
   const fly = {
-    x: innerWidth * 0.7, y: innerHeight * 0.25, vx: 0, vy: 0,
+    x: innerWidth * 0.7, y: innerHeight * 0.25, vx: 0, vy: 0, ax: 0, ay: 0,
     mode: "cruise", modeLeft: 3, target: null, wobble: 0, flapPhase: 0, sprite: "",
   };
   fly.target = randomSpot();
@@ -239,15 +240,19 @@ npx wrangler deploy</code></pre>
       fly.target = fly.mode === "flee" && pointer ? escapeSpot({ x: pointer.x - w / 2, y: pointer.y - h / 2 }) : randomSpot();
     }
 
-    if (m.accel) {
+    if (m.spring) {
       fly.wobble += rand(-1, 1) * 8 * dt;
       fly.wobble *= 0.96;
       const toward = Math.atan2(fly.target.y - fly.y, fly.target.x - fly.x) + fly.wobble;
-      const ax = Math.cos(toward) * m.speed - fly.vx, ay = Math.sin(toward) * m.speed - fly.vy;
-      const need = Math.hypot(ax, ay), scale = need > m.accel * dt ? (m.accel * dt) / need : 1;
-      fly.vx += ax * scale;
-      fly.vy += ay * scale;
+      const k = m.spring * m.spring, c = 2 * DAMPING * m.spring;
+      fly.ax += (k * (Math.cos(toward) * m.speed - fly.vx) - c * fly.ax) * dt;
+      fly.ay += (k * (Math.sin(toward) * m.speed - fly.vy) - c * fly.ay) * dt;
+      const a = Math.hypot(fly.ax, fly.ay);
+      if (a > m.accel) (fly.ax *= m.accel / a), (fly.ay *= m.accel / a);
+      fly.vx += fly.ax * dt;
+      fly.vy += fly.ay * dt;
     } else {
+      fly.ax = fly.ay = 0;
       fly.vx *= 1 - 0.5 * dt;
       fly.vy = fly.vy * (1 - 0.5 * dt) + 35 * dt;
     }
