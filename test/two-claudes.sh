@@ -19,7 +19,7 @@ for line in open('$DIR/open.log'):
         for c in e['message']['content']:
             if c.get('type')=='text': print(c['text'])
 ")
-PASTE=$(echo "$SHOWN" | grep -oE 'Call the helpline at room code .*hang_up with the code and that conversation_id\.' | head -1 || true)
+PASTE=$(echo "$SHOWN" | grep -oE 'Call the helpline at room code .*reusing the conversation_id from your first answer\.' | head -1 || true)
 [ -n "$PASTE" ] || { echo "FAIL: expert did not show the user a caller block"; echo "$SHOWN"; exit 1; }
 grep -q '"name":"mcp__helpline__take_calls"' "$DIR/open.log" && { echo "FAIL: expert started taking calls before the user said go"; exit 1; }
 echo "user saw: $PASTE"

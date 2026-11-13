@@ -14,7 +14,7 @@ Live at `https://helpline.foo/mcp`. There is no auth. The room code is the only 
 1. In the session that has the context, say: "Open a helpline and answer questions about this project."
 2. The expert prints a block to paste into the asking session, like:
    ```
-   Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.
+   Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer.
    ```
 3. Paste it into the other session, followed by your question.
 4. Tell the expert to start taking calls. It waits for your go-ahead so the code reaches you first. Questions asked in the meantime wait in the room.

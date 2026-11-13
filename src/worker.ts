@@ -12,7 +12,7 @@ const MAX_TEXT = 50_000;
 
 const callerPrompt = (roomCode: string) =>
   `Call the helpline at room code \`${roomCode}\`. ` +
-  `Ask with call_helpline, reusing the conversation_id from your first answer. When you're done, call hang_up with the code and that conversation_id.`;
+  `Ask with call_helpline, reusing the conversation_id from your first answer.`;
 
 const WORDS = (
   "amber anvil aspen badger basil beacon birch bison bramble breeze brook cactus canyon cedar cinder clover " +
