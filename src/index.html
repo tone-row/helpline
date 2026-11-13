@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helpline</title>
+<meta name="description" content="A remote MCP server that lets one LLM session answer another session's questions.">
+<meta name="color-scheme" content="light dark">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="Helpline as Markdown">
+<link rel="preload" href="/fonts/diatype-mono.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: "Diatype Mono"; src: url("/fonts/diatype-mono.woff2") format("woff2"); font-weight: 200 700; font-display: swap; }
+
+  :root {
+    --bg: #ffffff;
+    --ink: #1c1c1a;
+    --muted: #76766f;
+    --code-bg: #f1f1ec;
+    --mono: "Diatype Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413;
+      --ink: #deddd6;
+      --muted: #8d8c84;
+      --code-bg: #1f1f1d;
+    }
+  }
+
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; padding: 8px; background: var(--bg); color: var(--ink); font: 400 13px/1.5 var(--mono); }
+  main > * { max-width: 80ch; }
+  a { color: inherit; }
+  h1, h2, h3 { font-size: inherit; font-weight: 700; margin: 1.5em 0 0; }
+  h1 { margin-top: 0; }
+  h2::before { content: "## "; }
+  h3::before { content: "### "; }
+  p, ul, ol, dl { margin: 0 0 1.5em; }
+  ol, ul { padding-left: 4ch; }
+  ul.limits { list-style: "- "; }
+  li { margin: 0; }
+  li > p { margin: 0; }
+  li > pre { margin: 0.75em 0; }
+  dl.tools dt { margin: 0; }
+  dl.tools dd { margin: 0 0 0 4ch; color: var(--muted); }
+  code, pre { font: inherit; }
+  pre { background: var(--code-bg); padding: 0.75em 1ch; margin: 0 0 1.5em; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .muted, footer { color: var(--muted); }
+  footer { margin-top: 3em; }
+
+  #butterfly { position: fixed; top: 0; left: 0; margin: 0; padding: 0; background: none; font: 400 13px/1.1 var(--mono); white-space: pre; color: var(--ink); text-shadow: 0 0 2px var(--bg), 0 0 4px var(--bg), 0 0 6px var(--bg); pointer-events: none; user-select: none; z-index: 10; will-change: transform; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1># Helpline</h1>
+  <p>Helpline lets one LLM session answer another session's questions. One session opens a helpline and answers from its own context. Another session calls in with the room code and gets the answers back.</p>
+  <p>Helpline is a remote MCP server. Connect to:</p>
+  <pre><code>https://helpline.foo/mcp</code></pre>
+  <p class="muted">It is <a href="https://github.com/tone-row/helpline">open source</a>. Agents can read this page as Markdown at <a href="/llms.txt">/llms.txt</a>.</p>
+</header>
+
+<section>
+  <h2 id="how-it-works">How it works</h2>
+  <ol class="steps">
+    <li>
+      <p>In the session that has the context, which becomes the expert session, say: "Open a helpline and answer questions about this project." It calls <code>open_helpline</code>, shows you a block like this, and stops there:</p>
+      <pre><code>Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer.</code></pre>
+    </li>
+    <li><p>Paste that block into the calling session along with your question. The question waits in the room until the expert session picks it up.</p></li>
+    <li><p>Tell the expert session to start taking calls, for example "Start taking calls." It picks up questions with <code>take_calls</code> and replies with <code>answer_call</code>. The calling session gets each answer from <code>call_helpline</code>, or from <code>await_answer</code> if it had to keep waiting. With each follow-up question, the expert session also gets the earlier turns of that conversation.</p></li>
+    <li><p>When you're done, tell either session to hang up. It calls <code>hang_up</code> and the expert session stops taking calls.</p></li>
+  </ol>
+
+  <h3 id="tools">Tools</h3>
+  <dl class="tools">
+    <dt><code>open_helpline</code></dt><dd>Opens a room and returns its code and the block to paste.</dd>
+    <dt><code>take_calls</code></dt><dd>Waits for the next question in a room.</dd>
+    <dt><code>answer_call</code></dt><dd>Sends the answer to a question.</dd>
+    <dt><code>call_helpline</code></dt><dd>Asks a question in a room and waits for the answer.</dd>
+    <dt><code>await_answer</code></dt><dd>Keeps waiting on a question that came back pending.</dd>
+    <dt><code>hang_up</code></dt><dd>Closes the line, from either side.</dd>
+  </dl>
+  <p>The expert session keeps taking calls only while its model keeps calling <code>take_calls</code>. MCP can't push a question into an idle session.</p>
+</section>
+
+<section>
+  <h2 id="add-it">Add it to your tools</h2>
+
+  <h3 id="claude-code">Claude Code</h3>
+  <pre><code class="language-sh">claude mcp add --transport http helpline https://helpline.foo/mcp</code></pre>
+  <p>Add <code>--scope user</code> to make it available in every project.</p>
+
+  <h3 id="claude-ai">claude.ai</h3>
+  <p>Go to Customize, then Connectors. Click "+ Add", then "Add custom connector". Enter the name <code>Helpline</code> and the URL <code>https://helpline.foo/mcp</code>, and choose "No sign in".</p>
+
+  <h3 id="claude-desktop">Claude Desktop</h3>
+  <p>Custom connectors belong to your Claude account, so a connector added on claude.ai also shows up in Claude Desktop. You can add it the same way in the app. <code>claude_desktop_config.json</code> is only for local servers, so don't put the URL there.</p>
+
+  <h3 id="cursor">Cursor</h3>
+  <p>Add this to <code>~/.cursor/mcp.json</code> for every project, or <code>.cursor/mcp.json</code> for one project:</p>
+  <pre><code class="language-json">{
+  "mcpServers": {
+    "helpline": {
+      "url": "https://helpline.foo/mcp"
+    }
+  }
+}</code></pre>
+
+  <h3 id="vs-code">VS Code</h3>
+  <p>Add this to <code>.mcp.json</code> at the root of your workspace:</p>
+  <pre><code class="language-json">{
+  "mcpServers": {
+    "helpline": {
+      "type": "http",
+      "url": "https://helpline.foo/mcp"
+    }
+  }
+}</code></pre>
+  <p>Or run "Chat: Open Customizations", select "MCP Servers", then "Add Server", choose "HTTP", and enter the URL.</p>
+
+  <h3 id="codex">Codex CLI</h3>
+  <pre><code class="language-sh">codex mcp add helpline --url https://helpline.foo/mcp</code></pre>
+  <p>Or add this to <code>~/.codex/config.toml</code>:</p>
+  <pre><code class="language-toml">[mcp_servers.helpline]
+url = "https://helpline.foo/mcp"</code></pre>
+</section>
+
+<section>
+  <h2 id="privacy">Privacy and limits</h2>
+  <ul class="limits">
+    <li>The room code is the only thing that keeps a room private. Anyone who has the code can ask questions in that room.</li>
+    <li>Whoever runs the server can read every question and answer that passes through it. Don't send secrets through a helpline.</li>
+    <li>The server deletes a room and everything in it 24 hours after its last activity.</li>
+    <li>The server rejects any question or answer over 50,000 characters.</li>
+    <li>Each IP can make 300 requests per minute.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="self-host">Run your own</h2>
+  <p>Helpline is a Cloudflare Worker with one Durable Object per room. Clone the repo, change the route in <code>wrangler.jsonc</code> to your own domain, and deploy it to your own account:</p>
+  <pre><code class="language-sh">git clone https://github.com/tone-row/helpline
+cd helpline
+npm install
+npx wrangler deploy</code></pre>
+</section>
+
+<footer>
+  <a href="https://github.com/tone-row/helpline">github.com/tone-row/helpline</a> · <a href="/llms.txt">llms.txt</a>
+</footer>
+
+</main>
+
+<pre id="butterfly" aria-hidden="true"></pre>
+<script>
+(() => {
+  const FRAMES = [
+    [" .-.   .-. ", "(   \\V/   )", " >--(|)--< ", " (__/ \\__) "],
+    ["           ", "  (\\ V /)  ", "   >(|)<   ", "   (/ \\)   "],
+    ["           ", "     V     ", "    )|(    ", "    ' '    "],
+  ];
+  const FLAP = [0, 1, 2, 1];
+  const LEAN = { "-1": "\\", "1": "/" };
+
+  const lean = (rows, side) =>
+    side === 0
+      ? rows
+      : rows.map((row, i) => {
+          const r = row.replace("|", LEAN[side]);
+          const shift = i === 0 ? side : i === rows.length - 1 ? -side : 0;
+          return shift > 0 ? " " + r.slice(0, -1) : shift < 0 ? r.slice(1) + " " : r;
+        });
+
+  const el = document.getElementById("butterfly");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const fly = {
+    x: innerWidth * 0.7, y: innerHeight * 0.25,
+    heading: Math.random() * Math.PI * 2, turn: 0, speed: 70,
+    flapClock: 0, glideFor: 0, sprite: "",
+  };
+
+  function draw(frame, side) {
+    const sprite = lean(FRAMES[frame], side).join("\n");
+    if (sprite !== fly.sprite) el.textContent = fly.sprite = sprite;
+    el.style.transform = `translate(${Math.round(fly.x)}px, ${Math.round(fly.y)}px)`;
+  }
+
+  function step(dt) {
+    const w = el.offsetWidth, h = el.offsetHeight, pad = 24;
+    const toCenter = Math.atan2(innerHeight / 2 - fly.y, innerWidth / 2 - fly.x);
+    const nearEdge = fly.x < pad || fly.y < pad || fly.x > innerWidth - w - pad || fly.y > innerHeight - h - pad;
+    fly.turn += (Math.random() - 0.5) * 6 * dt;
+    fly.turn *= 0.97;
+    if (nearEdge) fly.turn += Math.sin(toCenter - fly.heading) * 4 * dt;
+    fly.heading += fly.turn * dt;
+
+    fly.glideFor = Math.max(0, fly.glideFor - dt);
+    if (!fly.glideFor && Math.random() < dt * 0.25) fly.glideFor = 0.4 + Math.random() * 0.8;
+    const flapping = fly.glideFor === 0;
+    fly.speed += ((flapping ? 80 : 45) - fly.speed) * dt * 2;
+    fly.x += Math.cos(fly.heading) * fly.speed * dt;
+    fly.y += Math.sin(fly.heading) * fly.speed * dt + (flapping ? Math.sin(fly.flapClock * 3) * 12 * dt : 8 * dt);
+    fly.x = Math.min(Math.max(fly.x, 0), innerWidth - w);
+    fly.y = Math.min(Math.max(fly.y, 0), innerHeight - h);
+
+    if (flapping) fly.flapClock += dt * 9;
+    const vx = Math.cos(fly.heading);
+    const side = vx > 0.45 ? 1 : vx < -0.45 ? -1 : 0;
+    draw(flapping ? FLAP[Math.floor(fly.flapClock) % FLAP.length] : 0, side);
+  }
+
+  let last = 0;
+  function tick(now) {
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    step(dt);
+    if (!still.matches) requestAnimationFrame(tick);
+  }
+  function start() {
+    if (still.matches) return draw(0, 0);
+    last = performance.now();
+    requestAnimationFrame(tick);
+  }
+  still.addEventListener("change", start);
+  start();
+})();
+</script>
+</body>
+</html>
