@@ -177,7 +177,8 @@ npx wrangler deploy</code></pre>
     glide: ["cruise", "cruise", "dart"],
     flee: ["dart"],
   };
-  const FLEE_RADIUS = 140;
+  const FLEE_RADIUS = 90;
+  const NOTICE_DELAY = [0.2, 0.45];
   const EDGE = 24;
 
   const rand = (lo, hi) => lo + Math.random() * (hi - lo);
@@ -205,7 +206,7 @@ npx wrangler deploy</code></pre>
   };
   const escapeSpot = (from) => {
     let best = null, bestScore = -Infinity;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 8; i++) {
       const spot = randomSpot();
       const score = awayFrom(spot, from) + 0.5 * Math.min(Math.hypot(spot.x - fly.x, spot.y - fly.y), 300) / 300;
       if (score > bestScore) (best = spot), (bestScore = score);
@@ -215,7 +216,7 @@ npx wrangler deploy</code></pre>
 
   const fly = {
     x: innerWidth * 0.7, y: innerHeight * 0.25, vx: 0, vy: 0, ax: 0, ay: 0,
-    mode: "cruise", modeLeft: 3, target: null, wobble: 0, flapPhase: 0, sprite: "",
+    mode: "cruise", modeLeft: 3, noticeIn: null, target: null, wobble: 0, flapPhase: 0, sprite: "",
   };
   fly.target = randomSpot();
 
@@ -229,9 +230,16 @@ npx wrangler deploy</code></pre>
   function step(dt) {
     const m = MODES[fly.mode];
     const cx = fly.x + w / 2, cy = fly.y + h / 2;
-    if (pointer && Math.hypot(cx - pointer.x, cy - pointer.y) < FLEE_RADIUS) {
+    const near = pointer && Math.hypot(cx - pointer.x, cy - pointer.y) < FLEE_RADIUS;
+    if (!near) fly.noticeIn = null;
+    else if (fly.mode === "flee") {
       const from = { x: pointer.x - w / 2, y: pointer.y - h / 2 };
-      if (fly.mode !== "flee" || awayFrom(fly.target, from) < 0.2) fly.target = escapeSpot(from);
+      if (awayFrom(fly.target, from) < -0.3) fly.target = escapeSpot(from);
+      fly.modeLeft = MODES.flee.lasts[0];
+    } else if ((fly.noticeIn ??= rand(...NOTICE_DELAY)) > 0) fly.noticeIn -= dt;
+    else {
+      fly.noticeIn = null;
+      fly.target = escapeSpot({ x: pointer.x - w / 2, y: pointer.y - h / 2 });
       enter("flee");
     }
     fly.modeLeft -= dt;
