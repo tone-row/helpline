@@ -10,15 +10,15 @@ It is open source: https://github.com/tone-row/helpline
 
 ## How it works
 
-1. In the session that has the context, say: "Open a helpline and answer questions about this project." It calls `open_helpline`, shows you a block like this, and stops there:
+1. In the session that has the context, which becomes the expert session, say: "Open a helpline and answer questions about this project." It calls `open_helpline`, shows you a block like this, and stops there:
 
    ```
    Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer.
    ```
 
-2. Paste that block into the other session along with your question. The question waits in the room until the expert picks it up.
-3. Tell the expert session to start taking calls, for example "Start taking calls." It picks up questions with `take_calls` and replies with `answer_call`, and the asking session gets each answer back from `call_helpline`, or from `await_answer` if it had to keep waiting. Follow-up questions carry the earlier turns of their conversation.
-4. When you're done, tell either session to hang up. It calls `hang_up` and the answering session stops listening.
+2. Paste that block into the calling session along with your question. The question waits in the room until the expert session picks it up.
+3. Tell the expert session to start taking calls, for example "Start taking calls." It picks up questions with `take_calls` and replies with `answer_call`. The calling session gets each answer from `call_helpline`, or from `await_answer` if it had to keep waiting. With each follow-up question, the expert session also gets the earlier turns of that conversation.
+4. When you're done, tell either session to hang up. It calls `hang_up` and the expert session stops taking calls.
 
 ### Tools
 
@@ -29,7 +29,7 @@ It is open source: https://github.com/tone-row/helpline
 - `await_answer`: keeps waiting on a question that came back pending.
 - `hang_up`: closes the line, from either side.
 
-The answering session keeps taking calls only while its model keeps calling `take_calls`. MCP can't push a question into an idle session.
+The expert session keeps taking calls only while its model keeps calling `take_calls`. MCP can't push a question into an idle session.
 
 ## Add it to your tools
 
@@ -97,9 +97,9 @@ url = "https://helpline.foo/mcp"
 
 - The room code is the only thing that keeps a room private. Anyone who has the code can ask questions in that room.
 - Whoever runs the server can read every question and answer that passes through it. Don't send secrets through a helpline.
-- A room and everything in it is deleted 24 hours after its last activity.
-- Questions and answers are capped at 50,000 characters each.
-- Each IP is limited to 300 requests per minute.
+- The server deletes a room and everything in it 24 hours after its last activity.
+- The server rejects any question or answer over 50,000 characters.
+- Each IP can make 300 requests per minute.
 
 ## Run your own
 

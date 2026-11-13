@@ -66,12 +66,12 @@
   <h2 id="how-it-works">How it works</h2>
   <ol class="steps">
     <li>
-      <p>In the session that has the context, say: "Open a helpline and answer questions about this project." It calls <code>open_helpline</code>, shows you a block like this, and stops there:</p>
+      <p>In the session that has the context, which becomes the expert session, say: "Open a helpline and answer questions about this project." It calls <code>open_helpline</code>, shows you a block like this, and stops there:</p>
       <pre><code>Call the helpline at room code `prairie-velvet-clover-reef-2433`. Ask with call_helpline, reusing the conversation_id from your first answer.</code></pre>
     </li>
-    <li><p>Paste that block into the other session along with your question. The question waits in the room until the expert picks it up.</p></li>
-    <li><p>Tell the expert session to start taking calls, for example "Start taking calls." It picks up questions with <code>take_calls</code> and replies with <code>answer_call</code>, and the asking session gets each answer back from <code>call_helpline</code>, or from <code>await_answer</code> if it had to keep waiting. Follow-up questions carry the earlier turns of their conversation.</p></li>
-    <li><p>When you're done, tell either session to hang up. It calls <code>hang_up</code> and the answering session stops listening.</p></li>
+    <li><p>Paste that block into the calling session along with your question. The question waits in the room until the expert session picks it up.</p></li>
+    <li><p>Tell the expert session to start taking calls, for example "Start taking calls." It picks up questions with <code>take_calls</code> and replies with <code>answer_call</code>. The calling session gets each answer from <code>call_helpline</code>, or from <code>await_answer</code> if it had to keep waiting. With each follow-up question, the expert session also gets the earlier turns of that conversation.</p></li>
+    <li><p>When you're done, tell either session to hang up. It calls <code>hang_up</code> and the expert session stops taking calls.</p></li>
   </ol>
 
   <h3 id="tools">Tools</h3>
@@ -83,7 +83,7 @@
     <dt><code>await_answer</code></dt><dd>Keeps waiting on a question that came back pending.</dd>
     <dt><code>hang_up</code></dt><dd>Closes the line, from either side.</dd>
   </dl>
-  <p>The answering session keeps taking calls only while its model keeps calling <code>take_calls</code>. MCP can't push a question into an idle session.</p>
+  <p>The expert session keeps taking calls only while its model keeps calling <code>take_calls</code>. MCP can't push a question into an idle session.</p>
 </section>
 
 <section>
@@ -133,9 +133,9 @@ url = "https://helpline.foo/mcp"</code></pre>
   <ul class="limits">
     <li>The room code is the only thing that keeps a room private. Anyone who has the code can ask questions in that room.</li>
     <li>Whoever runs the server can read every question and answer that passes through it. Don't send secrets through a helpline.</li>
-    <li>A room and everything in it is deleted 24 hours after its last activity.</li>
-    <li>Questions and answers are capped at 50,000 characters each.</li>
-    <li>Each IP is limited to 300 requests per minute.</li>
+    <li>The server deletes a room and everything in it 24 hours after its last activity.</li>
+    <li>The server rejects any question or answer over 50,000 characters.</li>
+    <li>Each IP can make 300 requests per minute.</li>
   </ul>
 </section>
 
